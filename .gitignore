@@ -11,3 +11,4 @@ __pycache__/
 # Fichiers générés
 inventaire.csv
 rapport_sante.md
+rapport_sante*.md
