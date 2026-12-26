@@ -1,0 +1,13 @@
+# Environnement virtuel
+venv/
+
+# Identifiants confidentiels
+.env
+
+# Cache Python
+__pycache__/
+*.pyc
+
+# Fichiers générés
+inventaire.csv
+rapport_sante.md
