@@ -150,3 +150,27 @@ interface Loopback163
 ## Contrôle du nettoyage local
 
 La lecture initiale affichait cinq interfaces. Après création, elle en affichait six, dont Loopback163. La dernière lecture en plan B montre à nouveau les cinq interfaces initiales, dont Loopback0 et Loopback107. Loopback163 est absente.
+
+# Niveau 4 — Datacenter Cisco ACI · Atlas-E63
+
+## 1. Que se passe-t-il si on relance le déploiement ?
+
+Le script envoie le modèle complet dans un seul POST de configuration à `/api/mo/uni.json`, puis relit le tenant. Lorsque le tenant existait déjà, le terminal a affiché « Atlas-E63 déjà présent, modèle réappliqué. » Après recréation, il a affiché « Atlas-E63 créé. » Dans les deux cas, la vérification a retrouvé les objets et les relations attendus. Réappliquer le même modèle conserve la configuration sans créer de doublon. Cette idempotence permet de relancer une opération en cas de doute sur son résultat.
+
+## 2. Qui fournit le contrat et que devient un flux HTTP de web vers db ?
+
+L’EPG `db` fournit le contrat `web-vers-db` via `fvRsProv`. L’EPG `web` le consomme via `fvRsCons`. Le sujet `sql` utilise le filtre `postgresql`, dont l’entrée `tcp-5432` autorise TCP à destination du port 5432. Avec cette seule politique, un flux HTTP vers TCP 80 est bloqué. C’est le comportement attendu d’après le filtre. Aucun essai de trafic applicatif n’a été réalisé.
+
+## 3. Comment retrouver les objets JSON dans l’interface APIC ?
+
+La vue Summary du tenant Atlas-E63 affiche une VRF, un Bridge Domain et deux EPG. Ces nombres correspondent aux objets enfants du JSON envoyé à l’APIC. La relecture par Python a permis de vérifier les noms et les relations.
+
+| Vue APIC | Classes du modèle | Configuration vérifiée |
+|---|---|---|
+| Networking | `fvCtx`, `fvBD`, `fvSubnet` | Le domaine `bd-boutique` est associé à `vrf-prod` et contient la passerelle `10.163.1.1/24`. |
+| Application Profiles | `fvAp`, `fvAEPg` | L’application `boutique` regroupe `web` et `db`, tous deux rattachés à `bd-boutique`. |
+| Contracts | `vzBrCP`, `vzSubj`, `vzFilter`, `vzEntry` | Le contrat `web-vers-db` associe le sujet `sql` au filtre PostgreSQL. |
+
+## 4. Comment comparer cette approche à celle du niveau 3 ?
+
+Au niveau 3, la configuration cible une interface précise du routeur IOS XE, Loopback163, avec son adresse et son masque. Au niveau 4, le modèle décrit une intention à l’échelle de l’application. Les serveurs web doivent pouvoir joindre la base de données sur TCP 5432. L’APIC traduit les relations entre EPG, contrat et filtre en règles applicables par les équipements de la fabric.
