@@ -116,3 +116,37 @@ Avec SNMP, un outil de supervision peut interroger les compteurs de chaque équi
 Le rapport réel au seuil de 80 indique un score de 100/100, quatre commutateurs joignables et aucun incident ouvert. Aucune alerte ne se déclenche. À score égal au seuil, la condition stricte `score < seuil` reste fausse.
 
 Pour vérifier le déclenchement, la commande `python sante.py --seuil 100 --simulation` utilise un score fictif de 95/100. Le rapport de simulation affiche « Santé du réseau à 95/100, sous le seuil de 100. » Cette mesure est un cas de test distinct des observations du campus.
+
+# Niveau 3 — Routeur IOS XE · E63 · Plan B
+
+## 1. Que se passe-t-il lors de deux créations successives ?
+
+En plan B, le script écrit une configuration locale et ne reçoit aucun code HTTP. Le premier appel crée Loopback163. Si on répète la même commande avant la suppression, le script doit indiquer « déjà présente » et conserver une seule interface. C’est l’idempotence du PUT.
+
+En RESTCONF, un PUT qui crée une ressource absente renvoie normalement `201 Created`. Si elle existe déjà, un remplacement réussi peut renvoyer `204 No Content` ou `200 OK`. Ces codes sont théoriques ici. Le `404 Not Found` observé concernait les lectures GET.
+
+## 2. Quelle différence entre PUT, PATCH et POST ?
+
+- **PUT** crée ou remplace la configuration à une adresse précise. Ici, la cible est `ietf-interfaces:interfaces/interface=Loopback163`.
+- **PATCH** modifie une partie de la configuration, par exemple la description, sans remplacer les autres champs. Les possibilités de création dépendent du format de PATCH pris en charge.
+- **POST** crée une entrée sous la ressource parente. Une nouvelle création avec la même clé peut échouer si l’entrée existe déjà.
+
+## 3. RESTCONF et NETCONF utilisent-ils le même modèle YANG ?
+
+Dans ce projet, les deux utilisent le modèle `ietf-interfaces` complété par `ietf-ip` pour IPv4. Le JSON et le XML représentent le nom, la description, le type, l’activation, l’adresse et le masque.
+
+Les données observées correspondent à deux interfaces différentes. La simulation locale contient Loopback163 avec 10.100.63.1/32. Le XML enregistré par le formateur décrit l’exemple E07 avec 10.100.7.1/32. Il permet de comparer la structure des données, mais ne confirme pas la configuration E63 sur le routeur.
+
+## 4. Que montre la commande SSH ?
+
+La connexion SSH a été fermée sur le port 22 avant l’accès à la console. La commande `show running-config interface Loopback163` n’a donc pas pu être exécutée. Si la configuration E63 était appliquée sur le routeur, on s’attendrait à retrouver les lignes suivantes (exemple théorique).
+
+```text
+interface Loopback163
+ description Projet Atlas - etudiant E63
+ ip address 10.100.63.1 255.255.255.255
+```
+
+## Contrôle du nettoyage local
+
+La lecture initiale affichait cinq interfaces. Après création, elle en affichait six, dont Loopback163. La dernière lecture en plan B montre à nouveau les cinq interfaces initiales, dont Loopback0 et Loopback107. Loopback163 est absente.
