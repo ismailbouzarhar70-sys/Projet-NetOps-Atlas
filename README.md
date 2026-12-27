@@ -79,3 +79,54 @@ Le second déploiement a signalé les deux ressources déjà présentes et véri
 ## Dépôt
 
 Conserver les sources, le kit sans secrets, les réponses et les preuves expurgées. Exclure `.env`, `venv/`, `__pycache__/`, `*.pyc`, `inventaire.csv` et `rapport_sante*.md`. Vérifier les fichiers indexés avec `git diff --cached --name-only` avant chaque commit.
+## Bonus
+
+### Bonus 1 — Automatisation Cisco ACI avec Ansible
+
+Le niveau 4 a été reproduit avec un playbook Ansible utilisant
+la collection cisco.aci sous Ubuntu (WSL).
+
+Le playbook permet de créer, vérifier et supprimer le tenant
+Atlas-E63 ainsi que ses objets et relations.
+
+Résultats obtenus :
+
+- Premier déploiement réussi avec changed=1.
+- Deuxième déploiement avec changed=0 (idempotence).
+- Vérification de la conformité sans erreur.
+- Nettoyage de la sandbox.
+
+Fichiers principaux :
+
+- bonus/datacenter.yml
+- bonus/aci.py
+- bonus/tenant.json
+- bonus/controle.py
+
+### Bonus 2 — Tests automatiques avec pytest
+
+Des tests automatisés ont été réalisés en mode Plan B afin
+de vérifier le fonctionnement du projet sans dépendre des
+sandboxes Cisco.
+
+```bash
+python -m pytest bonus/test_atlas.py -v
+```
+
+Résultat obtenu : 10 tests réussis sur 10.
+
+### Bonus 3 — Envoi du rapport de santé sur Webex
+
+Le script utilise l'API REST Webex pour envoyer le rapport
+rapport_sante.md dans l'espace Projet NetOps Atlas E63.
+
+```bash
+python atlas.py sante
+python bonus/webex.py --envoyer
+```
+
+Les variables WEBEX_TOKEN et WEBEX_ROOM_ID sont configurées
+dans le fichier .env local, exclu du dépôt Git.
+
+L'envoi et la réception du rapport ont été vérifiés avec succès.
+
