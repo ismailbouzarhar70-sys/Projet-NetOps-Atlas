@@ -1,0 +1,98 @@
+---
+- name: Atlas E63 | Cycle de vie du tenant APIC
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    action_atlas: apercu
+    cible: /api/mo/uni/tn-Atlas-E63.json
+    modele: "{{ lookup('ansible.builtin.file', playbook_dir + '/tenant.json') | from_json }}"
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  module_defaults:
+    cisco.aci.aci_rest:
+      use_ssl: true
+      validate_certs: "{{ not (lookup('env', 'ACI_HOST') == 'sandboxapicdc.cisco.com' and lookup('env', 'ATLAS_SANDBOX_TLS_EXCEPTION') == '1') }}"
+      timeout: 20
+  tasks:
+    - name: Vérifier la cible, le modèle et le type d’opération
+      ansible.builtin.assert:
+        that:
+          - action_atlas in ['apercu', 'lister', 'verifier', 'deployer', 'supprimer']
+          - modele.fvTenant.attributes.name == 'Atlas-E63'
+          - modele.fvTenant.attributes.descr == 'Projet NetOps, etudiant E63'
+          - not ansible_check_mode
+        fail_msg: Utiliser apercu pour le contrôle hors ligne.
+    - name: Contrôler le modèle local par rapport au niveau 4
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/controle.py"]
+        stdin: "{{ modele | to_json }}"
+      changed_when: false
+    - name: Aperçu du modèle sans connexion
+      ansible.builtin.debug:
+        var: modele
+      when: action_atlas == 'apercu'
+    - name: Terminer le contrôle local
+      ansible.builtin.meta: end_play
+      when: action_atlas == 'apercu'
+    - name: Récupérer les tenants visibles
+      cisco.aci.aci_rest:
+        method: get
+        path: /api/class/fvTenant.json
+      register: liste
+      when: action_atlas == 'lister'
+    - name: Afficher les noms
+      ansible.builtin.debug:
+        msg: "{{ liste.imdata | map(attribute='fvTenant.attributes.name') | list }}"
+      when: action_atlas == 'lister'
+    - name: Terminer la liste
+      ansible.builtin.meta: end_play
+      when: action_atlas == 'lister'
+    - name: Lire le tenant et ses enfants
+      cisco.aci.aci_rest:
+        method: get
+        path: "{{ cible }}?rsp-subtree=full"
+      register: avant
+    - name: Refuser toute réponse ambiguë
+      ansible.builtin.assert:
+        that:
+          - avant.imdata | length <= 1
+          - action_atlas != 'verifier' or avant.imdata | length == 1
+        fail_msg: Tenant absent ou réponse ambiguë.
+    - name: Vérifier la propriété et les relations avant toute modification
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/controle.py"]
+        stdin: "{{ avant.imdata[0] | to_json }}"
+      changed_when: false
+      when: avant.imdata | length == 1
+    - name: Créer le modèle complet en une requête de configuration
+      cisco.aci.aci_rest:
+        method: post
+        path: /api/mo/uni.json
+        content: "{{ modele }}"
+      when: action_atlas == 'deployer' and avant.imdata | length == 0
+      changed_when: true
+    - name: Supprimer uniquement le tenant E63 vérifié
+      cisco.aci.aci_rest:
+        method: delete
+        path: "{{ cible }}"
+      when: action_atlas == 'supprimer' and avant.imdata | length == 1
+      changed_when: true
+    - name: Relire la configuration après opération
+      cisco.aci.aci_rest:
+        method: get
+        path: "{{ cible }}?rsp-subtree=full"
+      register: apres
+    - name: Contrôler la présence ou l’absence attendue
+      ansible.builtin.assert:
+        that:
+          - "apres.imdata | length == (0 if action_atlas == 'supprimer' else 1)"
+    - name: Vérifier chaque objet et chaque relation
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/controle.py"]
+        stdin: "{{ apres.imdata[0] | to_json }}"
+      changed_when: false
+      register: bilan
+      when: action_atlas != 'supprimer'
+    - name: Résultat final
+      ansible.builtin.debug:
+        msg: "{{ 'Atlas-E63 absent' if action_atlas == 'supprimer' else bilan.stdout_lines }}"
